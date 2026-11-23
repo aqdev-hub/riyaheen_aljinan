@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../core/arabic_search.dart';
 import '../../domain/entities/asbab_nuzul.dart';
 import '../../domain/entities/ayah.dart';
 import '../../domain/entities/mushaf_line.dart';
@@ -86,7 +87,7 @@ class QuranRepositoryImpl implements QuranRepository {
   }
 
   @override
-  Future<List<Ayah>> searchInQuran(String query) async {
+  Future<List<Ayah>> searchInQuran(String query, {int? surahNumber}) async {
     if (query.trim().isEmpty) return const [];
 
     _allAyahRowsCache ??= await _ds.getAllAyahRows();
@@ -94,6 +95,7 @@ class QuranRepositoryImpl implements QuranRepository {
     final results = <Ayah>[];
 
     for (final row in _allAyahRowsCache!) {
+      if (surahNumber != null && row['surah'] != surahNumber) continue;
       final normalizedText = _normalizeArabic(row['text'] as String);
       if (normalizedText.contains(normalizedQuery)) {
         results.add(await _buildAyah(row));
@@ -109,13 +111,21 @@ class QuranRepositoryImpl implements QuranRepository {
   }
 
   /// تطبيع النص العربي للبحث (إزالة التشكيل وتوحيد الألف والهمزات)
-  String _normalizeArabic(String input) {
-    var text = input;
-    text = text.replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '');
-    text = text.replaceAll(RegExp(r'[إأآاٱ]'), 'ا');
-    text = text.replaceAll('ة', 'ه');
-    text = text.replaceAll('ى', 'ي');
-    return text.trim();
+  String _normalizeArabic(String input) => normalizeArabicForSearch(input);
+
+  // ---------- التفسير ----------
+  Tafsir _tafsirFromRow(Map<String, dynamic> row, TafsirType type, String resolvedText) {
+    final surah = row['surah'] as int;
+    final ayah = row['ayah'] as int;
+    return Tafsir(
+      surah: surah,
+      ayah: ayah,
+      type: type,
+      text: resolvedText,
+      rangeStart: AyahRef.parse(row['range_start'] as String),
+      rangeEnd: AyahRef.parse(row['range_end'] as String),
+      isLead: AyahRef.parse(row['lead'] as String) == AyahRef(surah, ayah),
+    );
   }
 
   @override
@@ -126,7 +136,49 @@ class QuranRepositoryImpl implements QuranRepository {
   }) async {
     final row = await _ds.getTafsirRow(surah, ayah, type.dbKey);
     if (row == null) return null;
-    return Tafsir(surah: surah, ayah: ayah, type: type, text: row['text'] as String);
+    var text = row['text'] as String;
+    if (text.isEmpty) {
+      // آية تابعة لمجموعة: النص مخزَّن في صف رأس المجموعة
+      final lead = AyahRef.parse(row['lead'] as String);
+      final leadRow = await _ds.getTafsirRow(lead.surah, lead.ayah, type.dbKey);
+      text = (leadRow?['text'] as String?) ?? '';
+    }
+    return _tafsirFromRow(row, type, text);
+  }
+
+  @override
+  Future<List<Tafsir>> getTafsirForSurah(int surah, TafsirType type) async {
+    final rows = await _ds.getTafsirRowsForSurah(surah, type.dbKey);
+    final byAyah = {for (final r in rows) r['ayah'] as int: r};
+    final result = <Tafsir>[];
+    for (final row in rows) {
+      var text = row['text'] as String;
+      if (text.isEmpty) {
+        final lead = AyahRef.parse(row['lead'] as String);
+        if (lead.surah == surah && byAyah[lead.ayah] != null) {
+          text = byAyah[lead.ayah]!['text'] as String;
+        } else {
+          final leadRow = await _ds.getTafsirRow(lead.surah, lead.ayah, type.dbKey);
+          text = (leadRow?['text'] as String?) ?? '';
+        }
+      }
+      result.add(_tafsirFromRow(row, type, text));
+    }
+    return result;
+  }
+
+  List<TafsirType>? _availableTafsirCache;
+
+  @override
+  Future<List<TafsirType>> getAvailableTafsirTypes() async {
+    if (_availableTafsirCache != null) return _availableTafsirCache!;
+    final info = await _ds.getBuildInfo();
+    final keys = (info['tafsir_types'] ?? 'muyassar,ibn_kathir').split(',');
+    _availableTafsirCache = [
+      for (final t in TafsirType.values)
+        if (keys.contains(t.dbKey)) t,
+    ];
+    return _availableTafsirCache!;
   }
 
   @override
@@ -215,24 +267,74 @@ class QuranRepositoryImpl implements QuranRepository {
     return result;
   }
 
-  // بدايات الأجزاء (سورة، آية) — معيارية ثابتة، تُحوَّل لأرقام صفحات عند الطلب
-  static const List<(int, int)> _juzStarts = [
-    (1, 1), (2, 142), (2, 253), (3, 92), (4, 24), (4, 148), (5, 82), (6, 111),
+  // ---------- الأجزاء والأرباع ----------
+  // احتياطي لقاعدة بلا جدول juz_starts. (تصحيح: الجزء 4 يبدأ 3:93 لا 3:92؛
+  // تحقّقتُ من القائمة مقابل علامات ۞ في النص عند بناء القاعدة)
+  static const List<(int, int)> _fallbackJuzStarts = [
+    (1, 1), (2, 142), (2, 253), (3, 93), (4, 24), (4, 148), (5, 82), (6, 111),
     (7, 88), (8, 41), (9, 93), (11, 6), (12, 53), (15, 1), (17, 1), (18, 75),
     (21, 1), (23, 1), (25, 21), (27, 56), (29, 46), (33, 31), (36, 28), (39, 32),
     (41, 47), (46, 1), (51, 31), (58, 1), (67, 1), (78, 1),
   ];
+  List<AyahRef>? _juzStartsCache;
+  List<AyahRef>? _quartersCache;
   List<int>? _juzPagesCache;
+
+  Future<List<AyahRef>> _juzStarts() async {
+    if (_juzStartsCache != null) return _juzStartsCache!;
+    final rows = await _ds.getJuzStartRows();
+    _juzStartsCache = rows.length == 30
+        ? [for (final r in rows) AyahRef(r['surah'] as int, r['ayah'] as int)]
+        : [for (final (s, a) in _fallbackJuzStarts) AyahRef(s, a)];
+    return _juzStartsCache!;
+  }
+
+  Future<List<AyahRef>> _quarters() async {
+    if (_quartersCache != null) return _quartersCache!;
+    final rows = await _ds.getQuarterRows();
+    _quartersCache = [for (final r in rows) AyahRef(r['surah'] as int, r['ayah'] as int)];
+    return _quartersCache!;
+  }
+
+  /// فهرس (مبني على 1) لآخر عنصر في قائمة مرتبة لا يتجاوز [pos]؛ 0 إن لم يوجد
+  int _positionIn(List<AyahRef> starts, AyahRef pos) {
+    var index = 0;
+    for (var i = 0; i < starts.length; i++) {
+      if (starts[i].compareTo(pos) <= 0) {
+        index = i + 1;
+      } else {
+        break;
+      }
+    }
+    return index;
+  }
 
   @override
   Future<List<int>> getJuzStartPages() async {
     if (_juzPagesCache != null) return _juzPagesCache!;
     final pages = <int>[];
-    for (final (s, a) in _juzStarts) {
-      pages.add(await getPageNumberForAyah(s, a));
+    for (final ref in await _juzStarts()) {
+      pages.add(await getPageNumberForAyah(ref.surah, ref.ayah));
     }
     _juzPagesCache = pages;
     return pages;
+  }
+
+  @override
+  Future<int> getJuzNumber(int surah, int ayah) async {
+    final n = _positionIn(await _juzStarts(), AyahRef(surah, ayah));
+    return n == 0 ? 1 : n;
+  }
+
+  @override
+  Future<bool> hasQuarterData() async => (await _quarters()).length == 240;
+
+  @override
+  Future<int?> getQuarterIndex(int surah, int ayah) async {
+    final quarters = await _quarters();
+    if (quarters.length != 240) return null;
+    final n = _positionIn(quarters, AyahRef(surah, ayah));
+    return n == 0 ? 1 : n;
   }
 
   @override
@@ -246,13 +348,19 @@ class QuranRepositoryImpl implements QuranRepository {
     return map;
   }
 
+  final Map<String, int> _ayahPageCache = {};
+
   @override
   Future<int> getPageNumberForAyah(int surah, int ayah) async {
+    final key = '$surah:$ayah';
+    final cached = _ayahPageCache[key];
+    if (cached != null) return cached;
     final wordRow = await _ds.getWordIndexRow(surah, ayah, 1);
     if (wordRow == null) return 1;
     final wordId = wordRow['word_id'] as int;
-    final page = await _ds.getPageNumberForWordId(wordId);
-    return page ?? 1;
+    final page = await _ds.getPageNumberForWordId(wordId) ?? 1;
+    _ayahPageCache[key] = page;
+    return page;
   }
 
   // خريطة عالمية: word_id -> (surah,ayah,word_position) — تُملأ تدريجيًا

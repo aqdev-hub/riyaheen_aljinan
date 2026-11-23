@@ -18,13 +18,20 @@ abstract class QuranRepository {
 
   Future<List<Ayah>> getAyahsForSurah(int surahNumber);
   Future<Ayah?> getAyah(int surahNumber, int ayahNumber);
-  Future<List<Ayah>> searchInQuran(String query);
+  /// بحث في نص القرآن؛ [surahNumber] يحصر البحث في سورة واحدة
+  Future<List<Ayah>> searchInQuran(String query, {int? surahNumber});
 
   Future<Tafsir?> getTafsir({
     required int surah,
     required int ayah,
     required TafsirType type,
   });
+
+  /// تفسير كل آيات سورة (بالترتيب) من مصدر معيّن — استعلام واحد للسورة كاملة
+  Future<List<Tafsir>> getTafsirForSurah(int surah, TafsirType type);
+
+  /// أنواع التفسير المتوفرة فعليًا في القاعدة (البغوي اختياري)
+  Future<List<TafsirType>> getAvailableTafsirTypes();
 
   Future<List<WordMeaning>> getWordMeanings({required int surah, required int ayah});
   Future<bool> hasWordMeanings(int surah, int ayah);
@@ -36,6 +43,14 @@ abstract class QuranRepository {
 
   /// أرقام صفحات بداية كل جزء (30 عنصرًا) لفهرس الأجزاء
   Future<List<int>> getJuzStartPages();
+
+  /// رقم الجزء (1..30) الذي تقع فيه آية
+  Future<int> getJuzNumber(int surah, int ayah);
+
+  /// رقم ربع الحزب (1..240) أو null إن لم تُضمَّن بيانات الأرباع في القاعدة
+  Future<int?> getQuarterIndex(int surah, int ayah);
+
+  Future<bool> hasQuarterData();
 
   /// عدد كلمات كل آية في سورة معيّنة (مطلوب لمعرفة هل نطاق كلمات على سطر
   /// معيّن يغطي الآية كاملة أم جزءًا منها فقط عند حدود الصفحة)

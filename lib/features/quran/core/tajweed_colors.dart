@@ -49,6 +49,14 @@ class TajweedColors {
     'silent': 'حرف ساكت',
   };
 
+  /// الألوان الفعلية: الافتراضية مع تجاوزات المستخدم (مفتاح الحكم → قيمة اللون)
+  static Map<String, Color> resolve(Map<String, int> overrides) {
+    return {
+      for (final e in ruleColors.entries)
+        e.key: overrides.containsKey(e.key) ? Color(overrides[e.key]!) : e.value,
+    };
+  }
+
   static Color colorFor(String rule) => ruleColors[rule] ?? const Color(0xFF000000);
   static String labelFor(String rule) => ruleLabels[rule] ?? rule;
 

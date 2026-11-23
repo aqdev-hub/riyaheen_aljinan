@@ -16,6 +16,8 @@ class QuranLocalDataSource {
 
   static const String _assetDbPath = 'assets/data/quran/quran_data.db';
   static const String _dbFileName = 'quran_data.db';
+  // ارفع هذا الرقم كلما أعدتَ بناء quran_data.db ليُستبدل على الأجهزة تلقائيًا
+  static const String _assetDbVersion = 'v3-quarters-baghawi';
 
   Database? _db;
 
@@ -29,8 +31,23 @@ class QuranLocalDataSource {
     final databasesPath = await getDatabasesPath();
     final path = join(databasesPath, _dbFileName);
 
-    final alreadyExists = await databaseExists(path);
-    if (!alreadyExists) {
+    final verFile = File('$path.ver');
+    var needCopy = !await databaseExists(path);
+    if (!needCopy) {
+      // قاعدة منسوخة سابقًا: نتحقق من أنها بنفس إصدار القاعدة داخل الأصول،
+      // فإن اختلف الإصدار (أو غاب ملف الإصدار) نستبدلها تلقائيًا بدل
+      // اشتراط حذف التطبيق وإعادة تثبيته.
+      try {
+        final v = await verFile.exists() ? (await verFile.readAsString()).trim() : '';
+        needCopy = v != _assetDbVersion;
+      } catch (_) {
+        needCopy = true;
+      }
+    }
+    if (needCopy) {
+      try {
+        await deleteDatabase(path);
+      } catch (_) {}
       try {
         await Directory(dirname(path)).create(recursive: true);
       } catch (_) {
@@ -39,6 +56,7 @@ class QuranLocalDataSource {
       final data = await rootBundle.load(_assetDbPath);
       final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
       await File(path).writeAsBytes(bytes, flush: true);
+      await verFile.writeAsString(_assetDbVersion, flush: true);
     }
 
     return openDatabase(path, readOnly: true);
@@ -178,5 +196,46 @@ class QuranLocalDataSource {
   Future<List<Map<String, dynamic>>> getAsbabNuzulRowsForSurah(int surah) async {
     final db = await _database;
     return db.query('asbab_al_nuzul', where: 'surah = ?', whereArgs: [surah]);
+  }
+
+  // ===== التفسير (مجموعات) =====
+  Future<List<Map<String, dynamic>>> getTafsirRowsForSurah(int surah, String typeKey) async {
+    final db = await _database;
+    return db.query(
+      'tafsir',
+      where: 'surah = ? AND type = ?',
+      whereArgs: [surah, typeKey],
+      orderBy: 'ayah ASC',
+    );
+  }
+
+  // ===== معلومات البناء والأجزاء والأرباع =====
+  /// قد لا يوجد الجدول في قاعدة قديمة، فنعيد خريطة فارغة بدل الانهيار
+  Future<Map<String, String>> getBuildInfo() async {
+    final db = await _database;
+    try {
+      final rows = await db.query('build_info');
+      return {for (final r in rows) r['key'] as String: r['value'] as String};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getJuzStartRows() async {
+    final db = await _database;
+    try {
+      return await db.query('juz_starts', orderBy: 'juz ASC');
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getQuarterRows() async {
+    final db = await _database;
+    try {
+      return await db.query('quarters', orderBy: 'quarter_index ASC');
+    } catch (_) {
+      return const [];
+    }
   }
 }

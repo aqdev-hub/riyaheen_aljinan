@@ -7,10 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/quran_design/quran_design.dart';
+import '../../core/ui/ornate_components.dart';
 import '../../domain/entities/asbab_nuzul.dart';
 import '../../domain/entities/ayah.dart';
 import '../../domain/entities/surah.dart';
-import '../../domain/entities/tafsir.dart';
 import '../../domain/entities/word_meaning.dart';
 import '../riverpod/quran_providers.dart';
 
@@ -20,13 +20,15 @@ const _kTextFonts = ['Uthmanic', 'Scheherazade'];
 // 1) نافذة "ضبط" — حجم الخط، لون الآية، لون النص، الخط، التجويد
 // ============================================================
 class QuranSettingsDialog extends ConsumerStatefulWidget {
-  const QuranSettingsDialog({super.key});
+  /// يُستدعى لفتح شاشة شرح ألوان التجويد (يمرّرها القارئ؛ null = لا يظهر الزر)
+  final VoidCallback? onOpenTajweedLegend;
+  const QuranSettingsDialog({super.key, this.onOpenTajweedLegend});
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context, {VoidCallback? onOpenTajweedLegend}) {
     return OrnateDialogFrame.show<void>(
       context,
       title: 'ضبط',
-      child: const QuranSettingsDialog(),
+      child: QuranSettingsDialog(onOpenTajweedLegend: onOpenTajweedLegend),
     );
   }
 
@@ -125,6 +127,19 @@ class _QuranSettingsDialogState extends ConsumerState<QuranSettingsDialog> {
           activeThumbColor: QuranDesignColors.ribbonTeal,
           onChanged: (v) => setState(() => _showSilentMark = v),
         ),
+        if (widget.onOpenTajweedLegend != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OrnateTab(
+              label: 'شرح ألوان التجويد وتخصيصها',
+              selected: false,
+              onTap: () {
+                final open = widget.onOpenTajweedLegend!;
+                Navigator.of(context).pop();
+                open();
+              },
+            ),
+          ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -173,51 +188,6 @@ class _QuranSettingsDialogState extends ConsumerState<QuranSettingsDialog> {
             );
           }).toList(),
         ),
-      ],
-    );
-  }
-}
-
-/// نافذة صغيرة سريعة لاختيار لون خلفية صفحة المصحف (زر "الخلفية" بالشريط)
-class BackgroundPickerDialog extends ConsumerWidget {
-  const BackgroundPickerDialog({super.key});
-
-  static Future<void> show(BuildContext context) {
-    return OrnateDialogFrame.show<void>(context, title: 'لون الخلفية', child: const BackgroundPickerDialog());
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(quranSettingsProvider).pageBackgroundIndex;
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        for (var i = 0; i < QuranDesignColors.pageBackgrounds.length; i++)
-          GestureDetector(
-            onTap: () {
-              ref.read(quranSettingsProvider.notifier).setPageBackground(i);
-              Navigator.pop(context);
-            },
-            child: Column(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: QuranDesignColors.pageBackgrounds[i].value,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: i == current ? QuranDesignColors.ribbonTeal : Colors.black26,
-                      width: i == current ? 3 : 1,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(QuranDesignColors.pageBackgrounds[i].key, style: const TextStyle(fontFamily: 'Scheherazade', fontSize: 12)),
-              ],
-            ),
-          ),
       ],
     );
   }
@@ -331,90 +301,38 @@ class WordMeaningsSheetContent extends ConsumerWidget {
 }
 
 // ============================================================
-// 3) التفسير
+// معنى الآية: تبويبان (معاني الكلمات | سبب النزول) داخل لفافة واحدة
 // ============================================================
-class TafsirSheetContent extends ConsumerStatefulWidget {
+class AyahMeaningSheetContent extends StatefulWidget {
   final ScrollController scrollController;
-  const TafsirSheetContent({super.key, required this.scrollController});
+  const AyahMeaningSheetContent({super.key, required this.scrollController});
 
   @override
-  ConsumerState<TafsirSheetContent> createState() => _TafsirSheetContentState();
+  State<AyahMeaningSheetContent> createState() => _AyahMeaningSheetContentState();
 }
 
-class _TafsirSheetContentState extends ConsumerState<TafsirSheetContent> {
+class _AyahMeaningSheetContentState extends State<AyahMeaningSheetContent> {
+  bool _words = true;
+
   @override
   Widget build(BuildContext context) {
-    final reader = ref.watch(mushafReaderProvider);
-    if (!reader.hasSelection) return _noSelectionHint('تفسيرها');
-
-    final settings = ref.watch(quranSettingsProvider);
-    final repo = ref.watch(quranRepositoryProvider);
-
     return Column(
       children: [
         Row(
+          textDirection: TextDirection.rtl,
           children: [
-            Expanded(
-              child: _tafsirTab('التفسير الميسر', TafsirType.muyassar, settings.tafsirType),
-            ),
+            Expanded(child: OrnateTab(label: 'معاني الكلمات', selected: _words, onTap: () => setState(() => _words = true))),
             const SizedBox(width: 6),
-            Expanded(
-              child: _tafsirTab('ابن كثير', TafsirType.ibnKathir, settings.tafsirType),
-            ),
+            Expanded(child: OrnateTab(label: 'سبب النزول', selected: !_words, onTap: () => setState(() => _words = false))),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Expanded(
-          child: FutureBuilder<(Ayah?, Surah?, Tafsir?)>(
-            future: () async {
-              final ayah = await repo.getAyah(reader.selectedSurah!, reader.selectedAyah!);
-              final surah = await repo.getSurahByNumber(reader.selectedSurah!);
-              final tafsir = await repo.getTafsir(surah: reader.selectedSurah!, ayah: reader.selectedAyah!, type: settings.tafsirType);
-              return (ayah, surah, tafsir);
-            }(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final (ayah, surah, tafsir) = snapshot.data!;
-              if (ayah == null) return const SizedBox.shrink();
-              return ListView(
-                controller: widget.scrollController,
-                children: [
-                  _SelectedAyahHeader(ayah: ayah, surahName: surah?.name ?? '${ayah.surah}'),
-                  Text(
-                    tafsir?.text ?? 'لم يُعثر على تفسير لهذه الآية.',
-                    textDirection: TextDirection.rtl,
-                    style: const TextStyle(fontFamily: 'Scheherazade', fontSize: 15, height: 1.9),
-                  ),
-                ],
-              );
-            },
-          ),
+          child: _words
+              ? WordMeaningsSheetContent(scrollController: widget.scrollController)
+              : AsbabNuzulSheetContent(scrollController: widget.scrollController),
         ),
       ],
-    );
-  }
-
-  Widget _tafsirTab(String label, TafsirType type, TafsirType current) {
-    final selected = type == current;
-    return Material(
-      color: selected ? QuranDesignColors.ribbonTeal : Colors.white.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => ref.read(quranSettingsProvider.notifier).setTafsirType(type),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: 'Scheherazade',
-              fontWeight: FontWeight.bold,
-              color: selected ? Colors.white : Colors.black87,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

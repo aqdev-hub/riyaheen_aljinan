@@ -73,6 +73,12 @@ flutter:
     - assets/audio/
     - assets/data/
     - assets/data/quran/
+    - assets/ui/backgrounds/
+    - assets/ui/frames/
+    - assets/ui/decorations/
+    - assets/ui/markers/
+    - assets/ui/buttons/
+    - assets/ui/components/
 
   fonts:
     - family: Uthmanic

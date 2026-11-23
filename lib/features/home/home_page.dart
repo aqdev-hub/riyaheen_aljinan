@@ -9,6 +9,7 @@ import '../../core/widgets/section_card.dart';
 import '../quran/core/quran_design/quran_design.dart';
 import '../quran/presentation/pages/continuous_study_page.dart';
 import '../quran/presentation/pages/mushaf_reader_page.dart';
+import '../quran/presentation/pages/tafsir_page.dart';
 import '../quran/presentation/riverpod/quran_providers.dart';
 import '../tasmee3/pages/tasmee3_page.dart';
 import '../azkar/pages/azkar_page.dart';
@@ -120,7 +121,13 @@ class HomePage extends ConsumerWidget {
       title: AppStrings.quran,
       items: [
         NavyMenuItem(label: 'القرآن مطبوع', onTap: openPrinted),
-        NavyMenuItem(label: 'التفسير', onTap: () => openStudy(StudyMode.tafsir)),
+        NavyMenuItem(
+          label: 'التفسير',
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => QuranTafsirPage(surah: last.lastSurah, ayah: last.lastAyah)),
+          ),
+        ),
         NavyMenuItem(label: 'معاني الكلمات', onTap: () => openStudy(StudyMode.meanings)),
         NavyMenuItem(label: 'سبب النزول', onTap: () => openStudy(StudyMode.asbab)),
       ],

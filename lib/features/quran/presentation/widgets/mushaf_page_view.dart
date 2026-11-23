@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/quran_design/quran_design.dart';
+import '../../core/ui/ornate_components.dart';
+import '../../core/ui/quran_ui_tokens.dart';
+import '../../core/ui/tajweed_text_utils.dart';
 import '../../domain/entities/ayah.dart';
 import '../../domain/entities/mushaf_line.dart';
 import '../../domain/entities/tajweed_annotation.dart';
@@ -65,7 +67,6 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
   static const double _gapFactor = 0.16;
   static const double _centeredGapFactor = 0.3;
   static const double _badgeFactor = 1.25;
-  static const int _silentMark = 0x06DF; // ۟ دائرة صغيرة فوق الحرف الساكت
 
   List<_PreparedLine>? _prepared;
   Map<int, String> _surahNames = {};
@@ -252,26 +253,9 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
   /// يحوّل عنصر كلمة إلى ما سيُعرض فعلًا: عند إخفاء علامة الحرف الساكت (۟)
   /// تُحذف من النص وتُعاد مواءمة فهارس أحكام التجويد معه
   _Item _displayItem(_Item it, bool showMark) {
-    if (showMark || it.isBadge || !it.text.runes.contains(_silentMark)) return it;
-    final sb = StringBuffer();
-    final map = List<int>.filled(it.text.length + 1, 0); // الفهرس القديم → الجديد
-    var newIdx = 0;
-    for (var i = 0; i < it.text.length; i++) {
-      map[i] = newIdx;
-      final cu = it.text.codeUnitAt(i);
-      if (cu == _silentMark) continue;
-      sb.writeCharCode(cu);
-      newIdx++;
-    }
-    map[it.text.length] = newIdx;
-
-    final anns = <TajweedAnnotation>[];
-    for (final a in it.annotations) {
-      final st = map[a.start.clamp(0, it.text.length)];
-      final en = map[a.end.clamp(0, it.text.length)];
-      if (en > st) anns.add(TajweedAnnotation(start: st, end: en, rule: a.rule));
-    }
-    return _Item(surah: it.surah, ayah: it.ayah, text: sb.toString(), annotations: anns);
+    if (showMark || it.isBadge || !it.text.runes.contains(silentMarkCodeUnit)) return it;
+    final stripped = stripSilentMark(it.text, it.annotations);
+    return _Item(surah: it.surah, ayah: it.ayah, text: stripped.text, annotations: stripped.annotations);
   }
 
   /// أكبر حجم خط يتسع معه أعرض سطر في الصفحة (يشمل الأسطر المتوسّطة
@@ -302,7 +286,7 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
       if (count == 0) continue;
       final gap = pl.line.isCentered ? _centeredGapFactor : _gapFactor;
       final denom = tokenSum / _refSize + _badgeFactor * badges + gap * (count - 1);
-      final avail = width - AyahRosetteBadge.badgeHorizontalPadding * badges;
+      final avail = width - AyahMarker.horizontalPadding * badges;
       if (denom > 0) best = math.min(best, avail / denom * 0.97);
     }
 
@@ -318,8 +302,7 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
   Widget build(BuildContext context) {
     final settings = ref.watch(quranSettingsProvider);
     final reader = ref.watch(mushafReaderProvider);
-    final bgIndex = settings.pageBackgroundIndex.clamp(0, QuranDesignColors.pageBackgrounds.length - 1);
-    final bg = QuranDesignColors.pageBackgrounds[bgIndex].value;
+    final bg = Color(settings.pageBackgroundColorValue);
 
     if (_prepared == null) {
       return Container(color: bg, child: const Center(child: CircularProgressIndicator()));
@@ -346,7 +329,7 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
                   height: slotH,
                   child: byNumber[n] == null
                       ? const SizedBox.shrink()
-                      : _buildLine(byNumber[n]!, fontSize, slotH, settings, reader),
+                      : _buildLine(byNumber[n]!, fontSize, slotH, constraints.maxWidth, settings, reader),
                 ),
             ],
           );
@@ -360,98 +343,114 @@ class _MushafPageViewState extends ConsumerState<MushafPageView> {
     _PreparedLine pl,
     double fontSize,
     double slotH,
+    double width,
     QuranSettingsState settings,
     MushafReaderState reader,
   ) {
     switch (pl.line.type) {
       case MushafLineType.surahName:
         return Center(
-          child: SizedBox(
-            height: slotH * 0.86,
-            child: SurahNameBanner(surahName: _surahNames[pl.line.surahNumber] ?? ''),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: slotH * 0.95),
+            child: SurahTitleBanner(surahName: _surahNames[pl.line.surahNumber] ?? ''),
           ),
         );
       case MushafLineType.basmallah:
       case MushafLineType.ayah:
-        return _buildTextLine(pl, fontSize, settings, reader);
+        return _buildTextLine(pl, fontSize, width, settings, reader);
     }
+  }
+
+  final Map<String, double> _wCache = {};
+
+  double _textWidth(String text, double fontSize) {
+    return _wCache.putIfAbsent('$text|${fontSize.toStringAsFixed(2)}', () {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: TextStyle(fontFamily: 'Uthmanic', fontSize: fontSize)),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      return tp.width;
+    });
   }
 
   Widget _buildTextLine(
     _PreparedLine pl,
     double fontSize,
+    double availW,
     QuranSettingsState settings,
     MushafReaderState reader,
   ) {
+    final items = [for (final raw in pl.items) _displayItem(raw, settings.showSilentMark)];
     final style = TextStyle(
       fontFamily: 'Uthmanic',
       fontSize: fontSize,
       height: 1.3,
       color: const Color(0xFF1A1A1A),
     );
+    final tajweedColors = settings.tajweedColors;
+    final badgeSize = fontSize * _badgeFactor;
+    final badgeW = badgeSize + AyahMarker.horizontalPadding;
 
-    final children = <Widget>[];
-    for (final raw in pl.items) {
-      final it = _displayItem(raw, settings.showSilentMark);
+    // قياس عرض كل عنصر ثم توزيع الفراغ بالتساوي بين الكلمات (ضبط الهوامش
+    // كالمطبوع). كل عنصر يحمل نصف الفراغ على جانبيه فيتصل التظليل الأزرق بين
+    // كلمات الآية الواحدة كشريط واحد بدل مربعات منفصلة.
+    var sum = 0.0;
+    for (final it in items) {
+      sum += it.isBadge ? badgeW : _textWidth(it.text, fontSize);
+    }
+    final centered = pl.line.isCentered;
+    final gap = centered
+        ? fontSize * _centeredGapFactor
+        : (items.isEmpty ? 0.0 : math.max(0.0, (availW - sum) / items.length));
+
+    final cells = <Widget>[];
+    for (final it in items) {
       final selected = reader.selectedSurah == it.surah && reader.selectedAyah == it.ayah;
-      final Widget child;
-      if (it.isBadge) {
-        child = AyahRosetteBadge(
-          number: it.ayah,
-          size: fontSize * _badgeFactor,
-          isBookmarked: settings.isBookmarked(it.surah, it.ayah),
-          isSelected: selected,
-        );
-      } else {
-        child = Text.rich(
-          TextSpan(
-            style: style,
-            children: TajweedText.buildSpans(
-              text: it.text,
-              annotations: it.annotations,
-              style: style,
-              enabled: settings.tajweedEnabled,
-            ),
-          ),
-          textDirection: TextDirection.rtl,
-          maxLines: 1,
-          softWrap: false,
-        );
-      }
+      final Widget content = it.isBadge
+          ? AyahMarker(number: it.ayah, size: badgeSize, bookmarked: settings.isBookmarked(it.surah, it.ayah))
+          : Text.rich(
+              TextSpan(
+                style: style,
+                children: TajweedText.buildSpans(
+                  text: it.text,
+                  annotations: it.annotations,
+                  style: style,
+                  enabled: settings.tajweedEnabled,
+                  colors: tajweedColors,
+                ),
+              ),
+              textDirection: TextDirection.rtl,
+              maxLines: 1,
+              softWrap: false,
+            );
 
-      children.add(GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          final notifier = ref.read(mushafReaderProvider.notifier);
-          if (ref.read(mushafReaderProvider).toolbarVisible) {
-            notifier.dismissToolbar(); // أي ضغطة خارج الشريط تغلقه
-          } else {
-            notifier.selectAyah(it.surah, it.ayah);
-          }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            color: selected && !it.isBadge ? const Color(0x33FFB300) : Colors.transparent,
-            borderRadius: BorderRadius.circular(3),
+      cells.add(
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            final notifier = ref.read(mushafReaderProvider.notifier);
+            if (ref.read(mushafReaderProvider).toolbarVisible) {
+              notifier.dismissToolbar(); // أي ضغطة خارج القائمة تغلقها
+            } else {
+              notifier.selectAyah(it.surah, it.ayah);
+            }
+          },
+          child: Container(
+            height: fontSize * 1.5,
+            padding: EdgeInsets.symmetric(horizontal: gap / 2),
+            color: selected ? QuranUiColors.selectionBlue : null,
+            alignment: Alignment.center,
+            child: content,
           ),
-          child: child,
         ),
-      ));
+      );
     }
 
-    final centered = pl.line.isCentered;
     final row = Row(
       textDirection: TextDirection.rtl,
-      mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
+      mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.center,
-      children: centered
-          ? [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) SizedBox(width: fontSize * _centeredGapFactor),
-                children[i],
-              ],
-            ]
-          : children,
+      children: cells,
     );
 
     // شبكة أمان: لو زاد عرض السطر لأي سبب (خط/جهاز مختلف) يُصغَّر ليتسع

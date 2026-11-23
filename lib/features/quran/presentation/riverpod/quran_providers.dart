@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/tajweed_colors.dart';
+import '../../core/ui/quran_ui_tokens.dart';
 import '../../data/datasources/quran_local_data_source.dart';
 import '../../data/repositories/quran_repository_impl.dart';
 import '../../domain/entities/mushaf_line.dart';
@@ -46,7 +49,11 @@ class QuranSettingsState {
   final TafsirType tafsirType;
   final Set<String> bookmarks;
   final bool tajweedEnabled;
-  final int pageBackgroundIndex;
+  final int pageBackgroundColorValue;
+  final String wirdUnit; // none | quarter | half | hizb | juz | pages
+  /// تجاوزات المستخدم لألوان أحكام التجويد (مفتاح الحكم → قيمة اللون ARGB)
+  final Map<String, int> tajweedColorOverrides;
+  final int wirdPages;
   final int verseColorValue;
   final int textColorValue;
   final String studyFontFamily;
@@ -60,7 +67,10 @@ class QuranSettingsState {
     this.tafsirType = TafsirType.muyassar,
     this.bookmarks = const {},
     this.tajweedEnabled = true,
-    this.pageBackgroundIndex = 1,
+    this.pageBackgroundColorValue = QuranPageBackgrounds.defaultColorValue,
+    this.wirdUnit = 'none',
+    this.tajweedColorOverrides = const {},
+    this.wirdPages = 10,
     this.verseColorValue = 0xFF4A3300,
     this.textColorValue = 0xFF3B3B3B,
     this.studyFontFamily = 'Uthmanic',
@@ -75,7 +85,10 @@ class QuranSettingsState {
     TafsirType? tafsirType,
     Set<String>? bookmarks,
     bool? tajweedEnabled,
-    int? pageBackgroundIndex,
+    int? pageBackgroundColorValue,
+    String? wirdUnit,
+    Map<String, int>? tajweedColorOverrides,
+    int? wirdPages,
     int? verseColorValue,
     int? textColorValue,
     String? studyFontFamily,
@@ -89,7 +102,10 @@ class QuranSettingsState {
       tafsirType: tafsirType ?? this.tafsirType,
       bookmarks: bookmarks ?? this.bookmarks,
       tajweedEnabled: tajweedEnabled ?? this.tajweedEnabled,
-      pageBackgroundIndex: pageBackgroundIndex ?? this.pageBackgroundIndex,
+      pageBackgroundColorValue: pageBackgroundColorValue ?? this.pageBackgroundColorValue,
+      wirdUnit: wirdUnit ?? this.wirdUnit,
+      tajweedColorOverrides: tajweedColorOverrides ?? this.tajweedColorOverrides,
+      wirdPages: wirdPages ?? this.wirdPages,
       verseColorValue: verseColorValue ?? this.verseColorValue,
       textColorValue: textColorValue ?? this.textColorValue,
       studyFontFamily: studyFontFamily ?? this.studyFontFamily,
@@ -99,6 +115,9 @@ class QuranSettingsState {
   }
 
   bool isBookmarked(int surah, int ayah) => bookmarks.contains('$surah:$ayah');
+
+  /// ألوان الأحكام الفعلية (الافتراضية + تجاوزات المستخدم)
+  Map<String, Color> get tajweedColors => TajweedColors.resolve(tajweedColorOverrides);
 
   /// قائمة الإشارات المرجعية كـ (surah, ayah) مرتبة
   List<(int, int)> get bookmarksList {
@@ -117,7 +136,10 @@ class QuranSettingsNotifier extends Notifier<QuranSettingsState> {
   static const _keyTafsirType = 'quran_tafsir_type';
   static const _keyBookmarks = 'quran_bookmarks';
   static const _keyTajweed = 'quran_tajweed_enabled';
-  static const _keyBackground = 'quran_page_background';
+  static const _keyBackgroundColor = 'quran_page_bg_color';
+  static const _keyTajweedColors = 'quran_tajweed_colors';
+  static const _keyWirdUnit = 'quran_wird_unit';
+  static const _keyWirdPages = 'quran_wird_pages';
   static const _keyVerseColor = 'quran_verse_color';
   static const _keyTextColor = 'quran_text_color';
   static const _keyStudyFont = 'quran_study_font';
@@ -150,7 +172,10 @@ class QuranSettingsNotifier extends Notifier<QuranSettingsState> {
       tafsirType: TafsirType.values[tafsirIndex.clamp(0, TafsirType.values.length - 1)],
       bookmarks: bookmarks,
       tajweedEnabled: prefs.getBool(_keyTajweed) ?? true,
-      pageBackgroundIndex: prefs.getInt(_keyBackground) ?? 1,
+      pageBackgroundColorValue: prefs.getInt(_keyBackgroundColor) ?? QuranPageBackgrounds.defaultColorValue,
+      wirdUnit: prefs.getString(_keyWirdUnit) ?? 'none',
+      tajweedColorOverrides: _decodeColorOverrides(prefs.getString(_keyTajweedColors)),
+      wirdPages: prefs.getInt(_keyWirdPages) ?? 10,
       verseColorValue: prefs.getInt(_keyVerseColor) ?? 0xFF4A3300,
       textColorValue: prefs.getInt(_keyTextColor) ?? 0xFF3B3B3B,
       studyFontFamily: prefs.getString(_keyStudyFont) ?? 'Uthmanic',
@@ -185,10 +210,59 @@ class QuranSettingsNotifier extends Notifier<QuranSettingsState> {
     await prefs.setBool(_keyTajweed, enabled);
   }
 
-  Future<void> setPageBackground(int index) async {
-    state = state.copyWith(pageBackgroundIndex: index);
+  Future<void> setPageBackgroundColor(int colorValue) async {
+    state = state.copyWith(pageBackgroundColorValue: colorValue);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_keyBackground, index);
+    await prefs.setInt(_keyBackgroundColor, colorValue);
+  }
+
+  static Map<String, int> _decodeColorOverrides(String? raw) {
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return {
+        for (final e in decoded.entries)
+          if (TajweedColors.ruleColors.containsKey(e.key) && e.value is int) e.key: e.value as int,
+      };
+    } catch (_) {
+      return const {}; // قيمة تالفة: نعود للألوان الافتراضية بدل الانهيار
+    }
+  }
+
+  Future<void> _saveColorOverrides(Map<String, int> overrides) async {
+    state = state.copyWith(tajweedColorOverrides: overrides);
+    final prefs = await SharedPreferences.getInstance();
+    if (overrides.isEmpty) {
+      await prefs.remove(_keyTajweedColors);
+    } else {
+      await prefs.setString(_keyTajweedColors, jsonEncode(overrides));
+    }
+  }
+
+  /// يغيّر لون حكم تجويدي واحد؛ إن طابق اللونُ الافتراضيَّ يُزال التجاوز
+  Future<void> setTajweedColor(String rule, Color color) async {
+    final updated = {...state.tajweedColorOverrides};
+    if (color.toARGB32() == TajweedColors.ruleColors[rule]?.toARGB32()) {
+      updated.remove(rule);
+    } else {
+      updated[rule] = color.toARGB32();
+    }
+    await _saveColorOverrides(updated);
+  }
+
+  Future<void> resetTajweedColor(String rule) async {
+    final updated = {...state.tajweedColorOverrides}..remove(rule);
+    await _saveColorOverrides(updated);
+  }
+
+  Future<void> resetAllTajweedColors() => _saveColorOverrides(const {});
+
+  /// يحفظ خطة الورد: [unit] أحد none | quarter | half | hizb | juz | pages
+  Future<void> setWird(String unit, {int? pages}) async {
+    state = state.copyWith(wirdUnit: unit, wirdPages: pages);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyWirdUnit, unit);
+    if (pages != null) await prefs.setInt(_keyWirdPages, pages);
   }
 
   /// حفظ دفعة واحدة لإعدادات نافذة "ضبط" (خط، ألوان، تجويد)
@@ -292,3 +366,102 @@ class MushafReaderNotifier extends Notifier<MushafReaderState> {
 
 final mushafReaderProvider =
     NotifierProvider<MushafReaderNotifier, MushafReaderState>(MushafReaderNotifier.new);
+
+// ============================================================
+// معلومات لوحة القارئ السفلية (سورة، جزء، حزب، صفحة، البيان، الورد)
+// ============================================================
+class ReaderInfoKey {
+  final int page;
+  final int? surah;
+  final int? ayah;
+  final String wirdUnit;
+  final int wirdPages;
+  const ReaderInfoKey({required this.page, this.surah, this.ayah, required this.wirdUnit, required this.wirdPages});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReaderInfoKey &&
+      other.page == page &&
+      other.surah == surah &&
+      other.ayah == ayah &&
+      other.wirdUnit == wirdUnit &&
+      other.wirdPages == wirdPages;
+
+  @override
+  int get hashCode => Object.hash(page, surah, ayah, wirdUnit, wirdPages);
+}
+
+class ReaderInfo {
+  final String surahName;
+  final String revelationLabel;
+  final int juz;
+  final int? hizb; // null إن لم تُضمَّن بيانات الأرباع
+  final int? quarterInHizb; // 1..4
+  final int page;
+  final int? wirdIndex; // null إن لم يحدد المستخدم وردًا أو تعذّر حسابه
+  final bool hasQuarterData;
+
+  const ReaderInfo({
+    required this.surahName,
+    required this.revelationLabel,
+    required this.juz,
+    required this.hizb,
+    required this.quarterInHizb,
+    required this.page,
+    required this.wirdIndex,
+    required this.hasQuarterData,
+  });
+}
+
+/// موضع القراءة = الآية المحددة إن وُجدت، وإلا أول آية في الصفحة الحالية.
+final readerInfoProvider = FutureProvider.family<ReaderInfo, ReaderInfoKey>((ref, key) async {
+  final repo = ref.watch(quranRepositoryProvider);
+
+  var surah = key.surah;
+  var ayah = key.ayah;
+  if (surah == null || ayah == null) {
+    final content = await ref.watch(mushafPageProvider(key.page).future);
+    for (final line in content.lines) {
+      if (line.words.isNotEmpty) {
+        surah = line.words.first.surah;
+        ayah = line.words.first.ayah;
+        break;
+      }
+    }
+  }
+  surah ??= 1;
+  ayah ??= 1;
+
+  final surahInfo = await repo.getSurahByNumber(surah);
+  final juz = await repo.getJuzNumber(surah, ayah);
+  final quarter = await repo.getQuarterIndex(surah, ayah);
+
+  int? wird;
+  switch (key.wirdUnit) {
+    case 'pages':
+      wird = ((key.page - 1) ~/ key.wirdPages) + 1;
+      break;
+    case 'juz':
+      wird = juz;
+      break;
+    case 'quarter':
+    case 'half':
+    case 'hizb':
+      if (quarter != null) {
+        final size = key.wirdUnit == 'quarter' ? 1 : (key.wirdUnit == 'half' ? 2 : 4);
+        wird = ((quarter - 1) ~/ size) + 1;
+      }
+      break;
+  }
+
+  return ReaderInfo(
+    surahName: surahInfo?.name ?? '$surah',
+    revelationLabel: surahInfo?.revelationLabel ?? '',
+    juz: juz,
+    hizb: quarter == null ? null : ((quarter - 1) ~/ 4) + 1,
+    quarterInHizb: quarter == null ? null : ((quarter - 1) % 4) + 1,
+    page: key.page,
+    wirdIndex: wird,
+    hasQuarterData: quarter != null,
+  );
+});

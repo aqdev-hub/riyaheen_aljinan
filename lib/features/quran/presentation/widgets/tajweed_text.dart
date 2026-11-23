@@ -12,6 +12,9 @@ class TajweedText extends StatelessWidget {
   final TextAlign textAlign;
   final bool enabled;
 
+  /// ألوان الأحكام الفعلية (تجاوزات المستخدم)؛ null = الألوان الافتراضية
+  final Map<String, Color>? colors;
+
   const TajweedText({
     super.key,
     required this.text,
@@ -19,6 +22,7 @@ class TajweedText extends StatelessWidget {
     required this.baseStyle,
     this.textAlign = TextAlign.justify,
     this.enabled = true,
+    this.colors,
   });
 
   /// يبني قائمة TextSpan ملوّنة، قابلة لإعادة الاستخدام من عناصر أخرى
@@ -28,6 +32,7 @@ class TajweedText extends StatelessWidget {
     required List<TajweedAnnotation> annotations,
     TextStyle? style,
     bool enabled = true,
+    Map<String, Color>? colors,
   }) {
     if (!enabled || annotations.isEmpty || text.isEmpty) {
       return [TextSpan(text: text, style: style)];
@@ -37,7 +42,7 @@ class TajweedText extends StatelessWidget {
     for (final ann in annotations) {
       final start = ann.start.clamp(0, text.length);
       final end = ann.end.clamp(0, text.length);
-      final color = TajweedColors.colorFor(ann.rule);
+      final color = (colors ?? TajweedColors.ruleColors)[ann.rule] ?? TajweedColors.colorFor(ann.rule);
       for (var i = start; i < end; i++) {
         colorPerChar[i] = color;
       }
@@ -67,7 +72,7 @@ class TajweedText extends StatelessWidget {
       textDirection: TextDirection.rtl,
       text: TextSpan(
         style: baseStyle,
-        children: buildSpans(text: text, annotations: annotations, style: baseStyle, enabled: enabled),
+        children: buildSpans(text: text, annotations: annotations, style: baseStyle, enabled: enabled, colors: colors),
       ),
     );
   }
