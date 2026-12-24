@@ -2,9 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../ui/band_frame.dart';
 import '../ui/ornate_components.dart';
-import '../ui/quran_ui_assets.dart';
+import '../ui/ornate_frame.dart';
 import '../ui/quran_ui_tokens.dart';
 
 export '../ui/digits.dart';
@@ -19,7 +18,7 @@ class QuranDesignColors {
 }
 
 /// لفافة منبثقة من الأسفل (معنى الآية، الفهرس، سبب النزول...) داخل الإطار
-/// العاجي الموحَّد نفسه المستخدم في بقية النوافذ.
+/// العاجي الموحَّد نفسه المستخدم في بقية النوافذ ([OrnateFrame]).
 class OrnateScrollSheet extends StatelessWidget {
   final String title;
 
@@ -62,12 +61,10 @@ class OrnateScrollSheet extends StatelessWidget {
       maxChildSize: maxChildSize,
       expand: false,
       builder: (context, scrollController) {
-        return BandFrame(
-          asset: QuranUiAssets.parchmentDialogFrame,
-          topBand: 150,
-          bottomBand: 150,
-          insets: const EdgeInsets.fromLTRB(62, 125, 62, 125),
+        return OrnateFrame(
           expand: true,
+          floralWidth: 46,
+          contentPadding: const EdgeInsets.fromLTRB(26, 22, 26, 34),
           child: Column(
             children: [
               Row(
@@ -241,49 +238,4 @@ class NavyMenuItem {
   final String label;
   final VoidCallback onTap;
   const NavyMenuItem({required this.label, required this.onTap});
-}
-
-/// أيقونة "مكية" — كعبة مبسّطة (مكعب أسود بحزام ذهبي)
-class KaabaIcon extends StatelessWidget {
-  final double size;
-  const KaabaIcon({super.key, this.size = 16});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(width: size, height: size, child: CustomPaint(painter: _KaabaPainter()));
-}
-
-class _KaabaPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(size.width * 0.08, size.height * 0.1, size.width * 0.84, size.height * 0.8);
-    canvas.drawRect(rect, Paint()..color = const Color(0xFF1A1A1A));
-    final beltRect = Rect.fromLTWH(rect.left, rect.top + rect.height * 0.35, rect.width, rect.height * 0.16);
-    canvas.drawRect(beltRect, Paint()..color = const Color(0xFFD4A843));
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// أيقونة "مدنية" — قبة خضراء مبسّطة
-class MedinanDomeIcon extends StatelessWidget {
-  final double size;
-  const MedinanDomeIcon({super.key, this.size = 16});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(width: size, height: size, child: CustomPaint(painter: _DomePainter()));
-}
-
-class _DomePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF2E7D32);
-    final domeRect = Rect.fromLTWH(size.width * 0.15, size.height * 0.1, size.width * 0.7, size.height * 0.6);
-    canvas.drawArc(domeRect, 3.14159265, 3.14159265, true, paint);
-    canvas.drawRect(Rect.fromLTWH(size.width * 0.1, size.height * 0.55, size.width * 0.8, size.height * 0.35), paint);
-    canvas.drawCircle(Offset(size.width / 2, size.height * 0.08), size.width * 0.06, Paint()..color = const Color(0xFFD4A843));
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

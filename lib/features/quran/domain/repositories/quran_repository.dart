@@ -1,6 +1,7 @@
 import '../entities/asbab_nuzul.dart';
 import '../entities/ayah.dart';
 import '../entities/mushaf_line.dart';
+import '../entities/quarter_marker.dart';
 import '../entities/surah.dart';
 import '../entities/tafsir.dart';
 import '../entities/tajweed_annotation.dart';
@@ -43,6 +44,13 @@ abstract class QuranRepository {
 
   /// أرقام صفحات بداية كل جزء (30 عنصرًا) لفهرس الأجزاء
   Future<List<int>> getJuzStartPages();
+
+  /// مواضع بداية الأجزاء الثلاثين كمراجع آيات (من جدول juz_starts أو الاحتياطي)
+  Future<List<AyahRef>> getJuzStartRefs();
+
+  /// أرباع الأحزاب الـ240 مرتبة، بصفحتي البداية والنهاية لكل ربع. قائمة فارغة
+  /// إن لم تُضمَّن بيانات الأرباع في القاعدة (فلا يُخترع أي موضع).
+  Future<List<QuarterMarker>> getQuarterMarkers();
 
   /// رقم الجزء (1..30) الذي تقع فيه آية
   Future<int> getJuzNumber(int surah, int ayah);

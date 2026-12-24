@@ -72,8 +72,9 @@ class _QuranSearchPageState extends ConsumerState<QuranSearchPage> {
       body: OrnatePageBackground(
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
             child: ParchmentPage(
+              lantern: true,
               child: Column(
                 children: [
                   Row(

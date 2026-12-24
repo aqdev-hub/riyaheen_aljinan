@@ -9,6 +9,9 @@ class SectionCard extends StatelessWidget {
   final VoidCallback onTap;
   final int animationIndex;
 
+  /// صورة أيقونة مخصصة تحل محل [icon] (مثل أيقونة قسم القرآن)؛ null = الأيقونة العادية
+  final String? imageAsset;
+
   const SectionCard({
     super.key,
     required this.title,
@@ -16,6 +19,7 @@ class SectionCard extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.animationIndex = 0,
+    this.imageAsset,
   });
 
   @override
@@ -107,11 +111,20 @@ class SectionCard extends StatelessWidget {
                             AppDimensions.radiusSm + 2,
                           ),
                         ),
-                        child: Icon(
-                          icon,
-                          color: Colors.white,
-                          size: AppDimensions.iconMd,
-                        ),
+                        child: imageAsset == null
+                            ? Icon(
+                                icon,
+                                color: Colors.white,
+                                size: AppDimensions.iconMd,
+                              )
+                            : Image.asset(
+                                imageAsset!,
+                                width: AppDimensions.iconMd + 4,
+                                height: AppDimensions.iconMd + 4,
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.medium,
+                                excludeFromSemantics: true,
+                              ),
                       ),
                       const SizedBox(height: AppDimensions.sm),
                       Text(

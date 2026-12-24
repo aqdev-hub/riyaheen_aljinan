@@ -10,7 +10,9 @@ import '../../core/ui/quran_ui_tokens.dart';
 import '../riverpod/audio_providers.dart';
 import '../riverpod/quran_providers.dart';
 import '../widgets/mushaf_page_view.dart';
+import '../widgets/audio_panel.dart';
 import '../widgets/reader_sheets.dart';
+import 'quran_index_page.dart';
 import 'quran_search_page.dart';
 import 'tajweed_legend_page.dart';
 import 'tafsir_page.dart';
@@ -73,6 +75,23 @@ class _MushafReaderPageState extends ConsumerState<MushafReaderPage> {
     final p = await ref.read(quranRepositoryProvider).getPageNumberForAyah(s, a);
     _jumpToPage(p);
     ref.read(mushafReaderProvider.notifier).selectAyah(s, a, showToolbar: false);
+  }
+
+  /// يفتح شاشة الفهرس ثم ينتقل إلى ما اختاره المستخدم بآليات التنقل نفسها
+  /// (سورة/ربع حزب ← صفحة الآية مع تحديدها، جزء احتياطي ← الصفحة فقط)
+  Future<void> _openIndex() async {
+    final result = await Navigator.of(context).push<QuranIndexResult>(
+      MaterialPageRoute(builder: (_) => const QuranIndexPage()),
+    );
+    if (result == null || !mounted) return;
+    final s = result.surah;
+    final a = result.ayah;
+    final p = result.page;
+    if (s != null && a != null) {
+      await _jumpToSurah(s, a);
+    } else if (p != null) {
+      _jumpToPage(p);
+    }
   }
 
   /// يتبع التلاوة: ينتقل إلى صفحة الآية الجارية ويظللها (ما لم تكن قائمة الإجراءات مفتوحة)
@@ -168,10 +187,12 @@ class _MushafReaderPageState extends ConsumerState<MushafReaderPage> {
     );
   }
 
-  /// شريط التلاوة الصغير (آية جارية + زر إيقاف) أثناء الاستماع
+  /// شريط التلاوة الصغير (آية جارية + إيقاف مؤقت + إيقاف). الضغط على النص يعيد
+  /// فتح لوحة الاستماع (بعد «إخفاء» اللوحة).
   Widget _buildAudioBar(QuranAudioState audio) {
     final name = ref.watch(surahByNumberProvider(audio.surah!)).value?.name ?? '';
-    final label = '${audio.loading ? 'جارٍ التحميل' : 'تلاوة'}: سورة $name - آية ${toEasternArabicDigits(audio.ayah!)}';
+    final stateLabel = audio.paused ? 'متوقف' : (audio.loading ? 'جارٍ التحميل' : (audio.waiting ? 'انتظار' : 'تلاوة'));
+    final label = '$stateLabel: سورة $name - آية ${toEasternArabicDigits(audio.ayah!)}';
     return Positioned(
       left: 16,
       right: 16,
@@ -188,12 +209,21 @@ class _MushafReaderPageState extends ConsumerState<MushafReaderPage> {
               const Icon(Icons.headphones_rounded, color: QuranUiColors.goldLight, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  label,
-                  textDirection: TextDirection.rtl,
-                  overflow: TextOverflow.ellipsis,
-                  style: QuranUiText.label.copyWith(color: QuranUiColors.ivory, fontSize: 14),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showAudioPanel(context, start: AyahRef(audio.surah!, audio.ayah!)),
+                  child: Text(
+                    label,
+                    textDirection: TextDirection.rtl,
+                    overflow: TextOverflow.ellipsis,
+                    style: QuranUiText.label.copyWith(color: QuranUiColors.ivory, fontSize: 14),
+                  ),
                 ),
+              ),
+              IconButton(
+                tooltip: audio.paused ? 'استئناف' : 'إيقاف مؤقت',
+                icon: Icon(audio.paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: QuranUiColors.goldLight),
+                onPressed: () => ref.read(quranAudioProvider.notifier).togglePause(),
               ),
               IconButton(
                 tooltip: 'إيقاف الاستماع',
@@ -207,25 +237,15 @@ class _MushafReaderPageState extends ConsumerState<MushafReaderPage> {
     );
   }
 
-  /// زر الاستماع/الإيقاف في قائمة الإجراءات
+  /// زر الاستماع في قائمة الإجراءات: يفتح لوحة الاستماع (القارئ، التكرار،
+  /// الانتظار، المجموعة، التحميل) بدل بدء التلاوة مباشرة
   AyahAction _audioAction(AyahRef sel) {
-    final audio = ref.watch(quranAudioProvider);
-    if (audio.active) {
-      return AyahAction(
-        icon: Icons.stop_circle_outlined,
-        label: 'إيقاف الاستماع',
-        onTap: () {
-          ref.read(mushafReaderProvider.notifier).hideToolbar();
-          ref.read(quranAudioProvider.notifier).stop();
-        },
-      );
-    }
     return AyahAction(
       icon: Icons.headphones_rounded,
       label: 'الاستماع',
       onTap: () {
         ref.read(mushafReaderProvider.notifier).hideToolbar();
-        ref.read(quranAudioProvider.notifier).playFrom(sel.surah, sel.ayah);
+        showAudioPanel(context, start: sel);
       },
     );
   }
@@ -312,20 +332,7 @@ class _MushafReaderPageState extends ConsumerState<MushafReaderPage> {
         label: 'الفهرس',
         onTap: () {
           closeMenu();
-          _openSheet(
-            'الفهرس',
-            (sheetContext, ctl) => FihrisSheetContent(
-              scrollController: ctl,
-              onSurahTap: (s, a) {
-                Navigator.of(sheetContext).pop();
-                _jumpToSurah(s, a);
-              },
-              onJuzTap: (p) {
-                Navigator.of(sheetContext).pop();
-                _jumpToPage(p);
-              },
-            ),
-          );
+          _openIndex();
         },
       ),
       AyahAction(

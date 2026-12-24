@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_dimensions.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/widgets/section_card.dart';
 import '../quran/core/quran_design/quran_design.dart';
+import '../quran/core/ui/quran_ui_assets.dart';
 import '../quran/presentation/pages/continuous_study_page.dart';
 import '../quran/presentation/pages/mushaf_reader_page.dart';
 import '../quran/presentation/pages/tafsir_page.dart';
 import '../quran/presentation/riverpod/quran_providers.dart';
 import '../tasmee3/pages/tasmee3_page.dart';
+import '../tasmee3/data/muaalem_advisory.dart';
 import '../azkar/pages/azkar_page.dart';
 import '../tafsir/pages/tafsir_page.dart';
 import '../fiqh/pages/fiqh_page.dart';
@@ -21,14 +24,53 @@ import '../quiz/pages/quiz_page.dart';
 import '../favorites/pages/favorites_page.dart';
 import '../settings/pages/settings_page.dart';
 
-class HomePage extends ConsumerWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
+
+  @override
+  ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends ConsumerState<HomePage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showMuaalemNotice());
+  }
+
+  Future<void> _showMuaalemNotice() async {
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } on Object {
+      // Still show the required notice in environments without a preferences plugin.
+    }
+    if (prefs?.getBool('muaalem_notice_seen') == true || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => AlertDialog(
+        title: const Text('تنبيه عن المعلّم القرآني'),
+        content: const SingleChildScrollView(
+          child: Text(muaalemAdvisoryArabic, textDirection: TextDirection.rtl),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    await prefs?.setBool('muaalem_notice_seen', true);
+  }
 
   // ===== قائمة الأقسام =====
   static const List<_SectionData> _sections = [
     _SectionData(
       title: AppStrings.quran,
       icon: Icons.menu_book_rounded,
+      imageAsset: QuranUiAssets.quranSectionIcon,
       color: Color(0xFF1B5E20),
       index: 0,
     ),
@@ -96,14 +138,16 @@ class HomePage extends ConsumerWidget {
   void _openQuran(BuildContext context, WidgetRef ref) async {
     final last = ref.read(quranSettingsProvider);
     final repo = ref.read(quranRepositoryProvider);
-    final startPage = await repo.getPageNumberForAyah(last.lastSurah, last.lastAyah);
+    final startPage =
+        await repo.getPageNumberForAyah(last.lastSurah, last.lastAyah);
     if (!context.mounted) return;
 
     void openPrinted() {
       Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => MushafReaderPage(surahNumber: last.lastSurah, ayahNumber: last.lastAyah),
+          builder: (_) => MushafReaderPage(
+              surahNumber: last.lastSurah, ayahNumber: last.lastAyah),
         ),
       );
     }
@@ -111,7 +155,9 @@ class HomePage extends ConsumerWidget {
     void openStudy(StudyMode mode) {
       Navigator.push(
         context,
-        MaterialPageRoute<void>(builder: (_) => ContinuousStudyPage(mode: mode, initialPage: startPage)),
+        MaterialPageRoute<void>(
+            builder: (_) =>
+                ContinuousStudyPage(mode: mode, initialPage: startPage)),
       );
     }
 
@@ -125,11 +171,15 @@ class HomePage extends ConsumerWidget {
           label: 'التفسير',
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute<void>(builder: (_) => QuranTafsirPage(surah: last.lastSurah, ayah: last.lastAyah)),
+            MaterialPageRoute<void>(
+                builder: (_) => QuranTafsirPage(
+                    surah: last.lastSurah, ayah: last.lastAyah)),
           ),
         ),
-        NavyMenuItem(label: 'معاني الكلمات', onTap: () => openStudy(StudyMode.meanings)),
-        NavyMenuItem(label: 'سبب النزول', onTap: () => openStudy(StudyMode.asbab)),
+        NavyMenuItem(
+            label: 'معاني الكلمات', onTap: () => openStudy(StudyMode.meanings)),
+        NavyMenuItem(
+            label: 'سبب النزول', onTap: () => openStudy(StudyMode.asbab)),
       ],
     );
   }
@@ -176,7 +226,7 @@ class HomePage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Scaffold(
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
@@ -208,7 +258,8 @@ class HomePage extends ConsumerWidget {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(AppDimensions.md, AppDimensions.md, AppDimensions.md, 0),
+            padding: const EdgeInsets.fromLTRB(
+                AppDimensions.md, AppDimensions.md, AppDimensions.md, 0),
             sliver: SliverGrid(
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
@@ -216,6 +267,7 @@ class HomePage extends ConsumerWidget {
                   return SectionCard(
                     title: s.title,
                     icon: s.icon,
+                    imageAsset: s.imageAsset,
                     color: s.color,
                     animationIndex: s.index,
                     onTap: () => _navigate(context, ref, s.index),
@@ -251,11 +303,18 @@ class _AppBarTitle extends StatelessWidget {
       children: [
         const Text(
           AppStrings.appName,
-          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold, fontFamily: 'Scheherazade'),
+          style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'Scheherazade'),
         ),
         Text(
           AppStrings.appSubtitle,
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.80), fontSize: 11, fontFamily: 'Scheherazade'),
+          style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.80),
+              fontSize: 11,
+              fontFamily: 'Scheherazade'),
         ),
       ],
     );
@@ -275,10 +334,26 @@ class _HomeHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(top: -50, right: -50, child: _GlowCircle(size: 180, color: Colors.white.withValues(alpha: 0.07))),
-          Positioned(bottom: -30, left: -30, child: _GlowCircle(size: 140, color: Colors.white.withValues(alpha: 0.06))),
-          Positioned(top: 50, left: 40, child: _GlowCircle(size: 70, color: Colors.white.withValues(alpha: 0.09))),
-          Positioned(bottom: 60, right: 80, child: _GlowCircle(size: 50, color: Colors.white.withValues(alpha: 0.08))),
+          Positioned(
+              top: -50,
+              right: -50,
+              child: _GlowCircle(
+                  size: 180, color: Colors.white.withValues(alpha: 0.07))),
+          Positioned(
+              bottom: -30,
+              left: -30,
+              child: _GlowCircle(
+                  size: 140, color: Colors.white.withValues(alpha: 0.06))),
+          Positioned(
+              top: 50,
+              left: 40,
+              child: _GlowCircle(
+                  size: 70, color: Colors.white.withValues(alpha: 0.09))),
+          Positioned(
+              bottom: 60,
+              right: 80,
+              child: _GlowCircle(
+                  size: 50, color: Colors.white.withValues(alpha: 0.08))),
           Positioned(
             top: 0,
             bottom: 60,
@@ -302,7 +377,8 @@ class _HomeHeader extends StatelessWidget {
                   Container(
                     width: 120,
                     height: 1,
-                    decoration: const BoxDecoration(gradient: AppColors.goldGradient),
+                    decoration:
+                        const BoxDecoration(gradient: AppColors.goldGradient),
                   ).animate().scaleX(duration: 700.ms, delay: 600.ms),
                 ],
               ),
@@ -321,7 +397,10 @@ class _GlowCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: color));
+    return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color));
   }
 }
 
@@ -333,9 +412,12 @@ class _Footer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppDimensions.xl),
       child: Text(
-        '﴿ إِنَّ الْقُرْآنَ يَهْدِي لِلَّتِي هِيَ أَقْوَمُ ﴾',
+        '﴿ إِنَّ هَٰذَا ٱلْقُرْءَانَ يَهْدِى لِلَّتِى هِىَ أَقْوَمُ ﴾',
         textAlign: TextAlign.center,
-        style: TextStyle(fontFamily: 'Uthmanic', fontSize: 16, color: AppColors.primaryGreen.withValues(alpha: 0.65)),
+        style: TextStyle(
+            fontFamily: 'Uthmanic',
+            fontSize: 16,
+            color: AppColors.primaryGreen.withValues(alpha: 0.65)),
       ),
     );
   }
@@ -344,8 +426,14 @@ class _Footer extends StatelessWidget {
 class _SectionData {
   final String title;
   final IconData icon;
+  final String? imageAsset;
   final Color color;
   final int index;
 
-  const _SectionData({required this.title, required this.icon, required this.color, required this.index});
+  const _SectionData(
+      {required this.title,
+      required this.icon,
+      required this.color,
+      required this.index,
+      this.imageAsset});
 }

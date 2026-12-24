@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../arabic_search.dart';
 import 'digits.dart';
 import 'band_frame.dart';
+import 'ornate_frame.dart';
 import 'quran_ui_assets.dart';
 import 'quran_ui_tokens.dart';
 
@@ -26,37 +27,55 @@ class OrnatePageBackground extends StatelessWidget {
   }
 }
 
-/// ورقة عاجية بإطار ذهبي وزهور (إطار الصفحات الكاملة: تفسير، بحث، دعاء)
+/// ورقة عاجية بإطار ذهبي وزهور (إطار الصفحات الكاملة: تفسير، بحث، فهرس، دعاء).
+/// صارت غلافًا رفيعًا فوق [OrnateFrame] الموحَّد؛ التوقيع القديم باقٍ كما هو
+/// وأُضيفت خيارات اختيارية فقط ([lantern] و[silhouette] و[topGem]).
 class ParchmentPage extends StatelessWidget {
   final Widget child;
   final bool expand;
-  const ParchmentPage({super.key, required this.child, this.expand = true});
+
+  /// فانوس معلّق في الزاوية العلوية اليمنى (للتفسير والبحث والدعاء)
+  final bool lantern;
+
+  /// قباب ومآذن باهتة خلف أعلى الورقة
+  final bool silhouette;
+
+  /// الجوهرة المركزية على الحافة العلوية
+  final bool topGem;
+
+  const ParchmentPage({
+    super.key,
+    required this.child,
+    this.expand = true,
+    this.lantern = false,
+    this.silhouette = true,
+    this.topGem = true,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return BandFrame(
-      asset: QuranUiAssets.parchmentFrame,
-      topBand: 170,
-      bottomBand: 170,
-      insets: const EdgeInsets.fromLTRB(64, 70, 64, 130),
+    return OrnateFrame(
       expand: expand,
+      lantern: lantern,
+      silhouette: silhouette,
+      topGem: topGem,
+      contentPadding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
       child: child,
     );
   }
 }
 
-/// نافذة عاجية صغيرة (قائمة الآية، نوافذ الإعدادات)
+/// نافذة عاجية صغيرة (قائمة الآية، نوافذ الإعدادات) بالإطار الموحَّد نفسه
 class ParchmentDialog extends StatelessWidget {
   final Widget child;
   const ParchmentDialog({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return BandFrame(
-      asset: QuranUiAssets.parchmentDialogFrame,
-      topBand: 150,
-      bottomBand: 150,
-      insets: const EdgeInsets.fromLTRB(62, 135, 62, 135),
+    return OrnateFrame(
+      floralWidth: 44,
+      topGem: true,
+      contentPadding: const EdgeInsets.fromLTRB(30, 34, 30, 34),
       child: child,
     );
   }
@@ -162,39 +181,79 @@ class OrnateRoundButton extends StatelessWidget {
 }
 
 /// تبويب (الميسر / ابن كثير / البغوي، الكل / السورة الحالية ...)
+///
+/// [height] و[fontSize] اختياريان: عند غيابهما يبقى الشكل الافتراضي (نسبة الصورة
+/// الأصلية وخط 15)، وعند تمريرهما يُثبَّت ارتفاع التبويب ويُغيَّر حجم خطه
+/// (للتبويبات المدمجة في الفهارس وشاشة شرح التجويد).
 class OrnateTab extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  const OrnateTab({super.key, required this.label, required this.selected, required this.onTap});
+  final double? height;
+  final double? fontSize;
+  const OrnateTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.height,
+    this.fontSize,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AspectRatio(
-        aspectRatio: QuranUiAssets.tabRatio,
-        child: Container(
-          decoration: BoxDecoration(
-            image: DecorationImage(
-              image: AssetImage(selected ? QuranUiAssets.tabSelected : QuranUiAssets.tabNormal),
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: QuranUiText.label.copyWith(
-                fontSize: 15,
-                color: selected ? QuranUiColors.ivory : QuranUiColors.purple,
-              ),
-            ),
+    final body = Container(
+      decoration: BoxDecoration(
+        image: DecorationImage(
+          image: AssetImage(selected ? QuranUiAssets.tabSelected : QuranUiAssets.tabNormal),
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.medium,
+        ),
+      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: QuranUiText.label.copyWith(
+            fontSize: fontSize ?? 15,
+            color: selected ? QuranUiColors.ivory : QuranUiColors.purple,
           ),
         ),
+      ),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: height == null
+          ? AspectRatio(aspectRatio: QuranUiAssets.tabRatio, child: body)
+          : SizedBox(height: height, width: double.infinity, child: body),
+    );
+  }
+}
+
+/// ترويسة الصفحات الكاملة: [child] (العنوان عادةً) في المنتصف وزر إغلاق مزخرف
+/// عند الطرف. [onClose] افتراضيًا يغلق الصفحة، و[showClose] = false يخفي الزر.
+class OrnatePageHeader extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onClose;
+  final bool showClose;
+  const OrnatePageHeader({super.key, required this.child, this.onClose, this.showClose = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        textDirection: TextDirection.rtl,
+        children: [
+          const SizedBox(width: 38),
+          Expanded(child: Center(child: child)),
+          if (showClose)
+            OrnateCloseButton(onTap: onClose ?? () => Navigator.of(context).maybePop(), size: 36)
+          else
+            const SizedBox(width: 36),
+        ],
       ),
     );
   }
@@ -337,8 +396,10 @@ class SurahTitleBanner extends StatelessWidget {
   }
 }
 
-/// علامة نهاية الآية: الأصل الزخرفي + رقم بأرقام هندية. [bookmarked] يضيف حلقة
-/// ذهبية؛ التحديد يُظهره تظليل السطر الأزرق (لا العلامة نفسها).
+/// علامة نهاية الآية: ميدالية v5 الزخرفية (الأصل صورة شفافة) + رقم بأرقام هندية
+/// كنص حي. [bookmarked] يضيف حلقة ذهبية؛ التحديد يُظهره تظليل السطر الأزرق
+/// (لا العلامة نفسها). الصورة تُعرض بـ contain داخل مربع [size] فلا يتغير عرض
+/// العلامة في السطر ولا تخطيط الصفحة المطبوعة.
 class AyahMarker extends StatelessWidget {
   static const double horizontalPadding = 4;
 
@@ -358,7 +419,14 @@ class AyahMarker extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Image.asset(QuranUiAssets.ayahMarker, width: size, height: size, filterQuality: FilterQuality.medium),
+            Image.asset(
+              QuranUiAssets.ayahMedallion,
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              excludeFromSemantics: true,
+            ),
             if (bookmarked)
               Container(
                 width: size * 0.9,
@@ -420,6 +488,27 @@ class AyahNumberDisc extends StatelessWidget {
   }
 }
 
+/// أيقونة مكية/مدنية: الكعبة وحدها للمكي، والقبة الخضراء والمئذنة للمدني.
+/// التصنيف نفسه يأتي دائمًا من بيانات السورة؛ الصورة توضيحية فقط ولها تسمية دلالية.
+class RevelationBadge extends StatelessWidget {
+  final bool isMeccan;
+  final double size;
+  const RevelationBadge({super.key, required this.isMeccan, this.size = 40});
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      isMeccan ? QuranUiAssets.kaabaBadge : QuranUiAssets.greenDomeBadge,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: isMeccan ? 'مكية' : 'مدنية',
+    );
+  }
+}
+
+/// فاصل ذهبي مرصّع (v5: divider_simple_jeweled)
 class GoldDivider extends StatelessWidget {
   final double width;
   const GoldDivider({super.key, this.width = 220});
@@ -430,8 +519,8 @@ class GoldDivider extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: AspectRatio(
-          aspectRatio: 900 / 100,
-          child: Image.asset(QuranUiAssets.goldDivider, fit: BoxFit.contain),
+          aspectRatio: 410 / 81,
+          child: Image.asset(QuranUiAssets.dividerSimple, fit: BoxFit.contain, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
         ),
       ),
     );
@@ -567,6 +656,8 @@ class InfoCellData {
   const InfoCellData({required this.icon, required this.label, required this.value, this.onTap});
 }
 
+/// لوحة المعلومات السفلية بالإطار الموحَّد نفسه: الزهور السفلية الأغنى عند
+/// الزوايا، والخانات نصوص حية مستقلة (لا نص داخل أي صورة).
 class BottomInfoPanel extends StatelessWidget {
   final List<InfoCellData> cells;
   const BottomInfoPanel({super.key, required this.cells});
@@ -577,11 +668,10 @@ class BottomInfoPanel extends StatelessWidget {
     for (var i = 0; i < cells.length; i += 3) {
       rows.add(cells.sublist(i, i + 3 > cells.length ? cells.length : i + 3));
     }
-    return BandFrame(
-      asset: QuranUiAssets.bottomInfoPanel,
-      topBand: 70,
-      bottomBand: 70,
-      insets: const EdgeInsets.fromLTRB(108, 42, 108, 42),
+    return OrnateFrame(
+      radius: 20,
+      floralWidth: 40,
+      contentPadding: const EdgeInsets.fromLTRB(44, 12, 44, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

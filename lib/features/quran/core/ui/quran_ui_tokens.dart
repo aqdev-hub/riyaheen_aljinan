@@ -16,6 +16,22 @@ class QuranUiColors {
   static const Color cardFill = Color(0xFFFBF1DC);
   static const Color cardBorder = Color(0xFFC9A04A);
 
+  // ===== إضافات نظام التصميم v5 (الإطار الموحّد والفهارس) =====
+
+  /// تدرج الذهب المعتّق لحدود الإطارات (فاتح ← أساسي ← داكن)
+  static const Color frameGoldLight = Color(0xFFF3DC9C);
+  static const Color frameGoldDark = Color(0xFF9A6F1B);
+
+  /// تدرج الورق العاجي داخل الإطار (أعلى ← أسفل)
+  static const Color paperTop = Color(0xFFFFF8E7);
+  static const Color paperBottom = Color(0xFFF1E2C0);
+
+  /// الفيروزي: يُستخدم لتعبئة شارة ربع الحزب فقط
+  static const Color turquoise = Color(0xFF187C91);
+
+  /// رمادي دافئ للسطور الثانوية (مرجع السورة والصفحات)
+  static const Color mutedInk = Color(0xFF7A7280);
+
   /// تظليل الآية المحددة: أزرق فاتح شبه شفاف (يعطي ~#CCE8E4 فوق الأخضر الفاتح كالمرجع)
   /// تمييز كلمة البحث داخل نتيجة الآية (خلفية ذهبية شفافة لا تغيّر النص)
   static const Color searchHighlight = Color(0x66D4A843);

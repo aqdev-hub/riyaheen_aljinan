@@ -124,7 +124,7 @@ class _BackgroundPickerState extends ConsumerState<_BackgroundPicker> {
   }
 
   Widget _grid(int current) {
-    final options = QuranPageBackgrounds.options;
+    const options = QuranPageBackgrounds.options;
     return GridView.count(
       crossAxisCount: 4,
       shrinkWrap: true,
@@ -248,6 +248,7 @@ class _KhatmDua extends StatelessWidget {
       width: width,
       height: height,
       child: ParchmentPage(
+        lantern: true,
         child: Column(
           children: [
             Row(
@@ -330,7 +331,7 @@ class _WirdPickerState extends ConsumerState<_WirdPicker> {
               textDirection: TextDirection.rtl,
               children: [
                 const SizedBox(width: 36),
-                Expanded(child: Text('الورد اليومي', textAlign: TextAlign.center, style: QuranUiText.title)),
+                const Expanded(child: Text('الورد اليومي', textAlign: TextAlign.center, style: QuranUiText.title)),
                 OrnateCloseButton(onTap: () => Navigator.of(context).pop(), size: 34),
               ],
             ),

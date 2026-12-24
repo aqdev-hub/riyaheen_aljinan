@@ -49,24 +49,24 @@ class _ContinuousStudyPageState extends ConsumerState<ContinuousStudyPage> {
             child: ParchmentPage(
               child: Column(
                 children: [
+                  OrnatePageHeader(
+                    child: Text(widget.mode.title, textAlign: TextAlign.center, style: QuranUiText.title.copyWith(fontSize: 21)),
+                  ),
                   Row(
                     textDirection: TextDirection.rtl,
                     children: [
+                      const SizedBox(width: 34),
+                      Expanded(
+                        child: Center(
+                          child: Text('صفحة ${toEasternArabicDigits(_currentPage)}', style: QuranUiText.label.copyWith(fontSize: 15, color: QuranUiColors.goldDark)),
+                        ),
+                      ),
                       IconButton(
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                         icon: const Icon(Icons.settings_rounded, color: QuranUiColors.purple, size: 22),
                         onPressed: () => QuranSettingsDialog.show(context),
                       ),
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            '${widget.mode.title} • صفحة ${toEasternArabicDigits(_currentPage)}',
-                            style: QuranUiText.title.copyWith(fontSize: 20),
-                          ),
-                        ),
-                      ),
-                      OrnateCloseButton(onTap: () => Navigator.of(context).maybePop(), size: 36),
                     ],
                   ),
                   const SizedBox(height: 4),

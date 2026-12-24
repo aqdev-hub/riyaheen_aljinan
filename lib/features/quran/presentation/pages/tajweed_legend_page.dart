@@ -91,15 +91,7 @@ class TajweedLegendPage extends ConsumerWidget {
             child: ParchmentPage(
               child: Column(
                 children: [
-                  Row(
-                    textDirection: TextDirection.rtl,
-                    children: [
-                      const SizedBox(width: 38),
-                      Expanded(child: Text('ألوان أحكام التجويد', textAlign: TextAlign.center, style: QuranUiText.title.copyWith(fontSize: 21))),
-                      OrnateCloseButton(onTap: () => Navigator.of(context).maybePop(), size: 36),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
+                  OrnatePageHeader(child: Text('ألوان أحكام التجويد', textAlign: TextAlign.center, style: QuranUiText.title.copyWith(fontSize: 21))),
                   Text(
                     'اضغط على اللون لتغييره؛ يتحدّث الشرح والمثال والمصحف فورًا.',
                     textAlign: TextAlign.center,
@@ -113,6 +105,8 @@ class TajweedLegendPage extends ConsumerWidget {
                       child: OrnateTab(
                         label: 'إعادة الألوان الافتراضية',
                         selected: hasOverrides,
+                        height: 38,
+                        fontSize: 14,
                         onTap: () {
                           if (!hasOverrides) return;
                           ref.read(quranSettingsProvider.notifier).resetAllTajweedColors();
@@ -247,7 +241,7 @@ class _Example extends ConsumerWidget {
         loading: () => const SizedBox(height: 36, child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))),
         error: (e, _) => const SizedBox.shrink(),
         data: (snippet) {
-          if (snippet == null) return Text('لا يتوفر مثال', style: QuranUiText.label);
+          if (snippet == null) return const Text('لا يتوفر مثال', style: QuranUiText.label);
           final shown = settings.showSilentMark ? StrippedText(snippet.text, snippet.annotations) : stripSilentMark(snippet.text, snippet.annotations);
           const style = TextStyle(fontFamily: QuranUiText.fontQuran, fontSize: 28, height: 1.8, color: Color(0xFF1A1A1A));
           return Text.rich(

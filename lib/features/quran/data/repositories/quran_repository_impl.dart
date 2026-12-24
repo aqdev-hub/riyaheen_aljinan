@@ -4,6 +4,7 @@ import '../../core/arabic_search.dart';
 import '../../domain/entities/asbab_nuzul.dart';
 import '../../domain/entities/ayah.dart';
 import '../../domain/entities/mushaf_line.dart';
+import '../../domain/entities/quarter_marker.dart';
 import '../../domain/entities/surah.dart';
 import '../../domain/entities/tafsir.dart';
 import '../../domain/entities/tajweed_annotation.dart';
@@ -279,6 +280,7 @@ class QuranRepositoryImpl implements QuranRepository {
   List<AyahRef>? _juzStartsCache;
   List<AyahRef>? _quartersCache;
   List<int>? _juzPagesCache;
+  List<QuarterMarker>? _quarterMarkersCache;
 
   Future<List<AyahRef>> _juzStarts() async {
     if (_juzStartsCache != null) return _juzStartsCache!;
@@ -318,6 +320,64 @@ class QuranRepositoryImpl implements QuranRepository {
     }
     _juzPagesCache = pages;
     return pages;
+  }
+
+  @override
+  Future<List<AyahRef>> getJuzStartRefs() => _juzStarts();
+
+  @override
+  Future<List<QuarterMarker>> getQuarterMarkers() async {
+    final cached = _quarterMarkersCache;
+    if (cached != null) return cached;
+
+    final quarters = await _quarters();
+    if (quarters.length != 240) return const [];
+
+    final surahs = await getSurahList();
+    final ayahCounts = {for (final s in surahs) s.number: s.ayahCount};
+    final markers = <QuarterMarker>[];
+    for (var i = 0; i < quarters.length; i++) {
+      final start = quarters[i];
+      final startPage = await getPageNumberForAyah(start.surah, start.ayah);
+      var endPage = totalPages;
+      if (i + 1 < quarters.length) {
+        // نهاية الربع = صفحة آخر كلمة في الآية التي تسبق بداية الربع التالي
+        final last = _ayahBefore(quarters[i + 1], ayahCounts);
+        endPage = last == null ? startPage : await _lastPageOfAyah(last);
+      }
+      markers.add(QuarterMarker(
+        index: i + 1,
+        surah: start.surah,
+        ayah: start.ayah,
+        startPage: startPage,
+        endPage: endPage < startPage ? startPage : endPage,
+      ));
+    }
+    _quarterMarkersCache = markers;
+    return markers;
+  }
+
+  /// الآية التي تسبق [ref] مباشرة (عبر حدود السور)، أو null قبل أول آية
+  AyahRef? _ayahBefore(AyahRef ref, Map<int, int> ayahCounts) {
+    if (ref.ayah > 1) return AyahRef(ref.surah, ref.ayah - 1);
+    if (ref.surah <= 1) return null;
+    final previousCount = ayahCounts[ref.surah - 1];
+    return previousCount == null ? null : AyahRef(ref.surah - 1, previousCount);
+  }
+
+  /// صفحة آخر موضع في الآية (آخر موضع في ملف المصحف هو رمز نهاية الآية)؛
+  /// وعند غياب بيانات الكلمات نرجع لصفحة بداية الآية بدل التخمين.
+  Future<int> _lastPageOfAyah(AyahRef ref) async {
+    final counts = await getWordCountsForSurah(ref.surah);
+    final wordCount = counts[ref.ayah];
+    if (wordCount != null) {
+      final row = await _ds.getWordIndexRow(ref.surah, ref.ayah, wordCount);
+      if (row != null) {
+        final page = await _ds.getPageNumberForWordId(row['word_id'] as int);
+        if (page != null) return page;
+      }
+    }
+    return getPageNumberForAyah(ref.surah, ref.ayah);
   }
 
   @override

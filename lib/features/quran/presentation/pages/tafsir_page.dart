@@ -49,8 +49,9 @@ class _QuranTafsirPageState extends ConsumerState<QuranTafsirPage> {
       body: OrnatePageBackground(
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
             child: ParchmentPage(
+              lantern: true,
               child: typesAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: Text('$e')),
