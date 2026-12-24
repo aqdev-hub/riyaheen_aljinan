@@ -1,4 +1,4 @@
-name: riyaheen_aljinan
+﻿name: riyaheen_aljinan
 description: رياحين الجنان - منصة إسلامية متكاملة
 publish_to: 'none'
 version: 1.0.0+1
@@ -38,6 +38,13 @@ dependencies:
   # Permissions
   permission_handler: ^11.3.1
 
+  # Speech recognition (قسم التسميع: التعرف على تلاوة الطالب)
+  sherpa_onnx: 1.13.8
+  record: ^6.2.1
+  crypto: ^3.0.7
+  path_provider: ^2.1.6
+
+
   # UI
   flutter_animate: ^4.5.0
   shimmer: ^3.0.0
@@ -71,14 +78,17 @@ flutter:
     - assets/fonts/
     - assets/images/
     - assets/audio/
+    - assets/audio_timing/
+    - assets/recitation/
     - assets/data/
     - assets/data/quran/
     - assets/ui/backgrounds/
-    - assets/ui/frames/
     - assets/ui/decorations/
-    - assets/ui/markers/
     - assets/ui/buttons/
     - assets/ui/components/
+    # ✅ v5: أصول نظام التصميم الموحّد (زهور، فانوس، قباب، ميدالية، أيقونات)
+    - assets/ui/ornaments/
+    - assets/ui/icons/
 
   fonts:
     - family: Uthmanic
